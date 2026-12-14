@@ -1,0 +1,208 @@
+.wrap > .stack:has(> .directory-search) {
+    --browse-green: #154c37;
+    --browse-line: #dbe6df;
+    --browse-muted: #4d6458;
+    gap: 1rem;
+}
+
+.wrap > .stack:has(> .directory-search) > .shop {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(1.6rem, 5vw, 3.1rem);
+    border-radius: 1.25rem;
+    color: #fff;
+    background:
+        radial-gradient(ellipse at 94% 12%, #386c51 0%, transparent 58%),
+        linear-gradient(120deg, #102f24, #184a36);
+}
+
+.wrap > .stack:has(> .directory-search) > .shop::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 50%;
+    pointer-events: none;
+    background: repeating-linear-gradient(135deg, transparent 0 30px, #d1f0da24 30px 31px);
+    mask-image: linear-gradient(90deg, transparent, #000);
+}
+
+.wrap > .stack:has(> .directory-search) > .shop h1 {
+    font-size: clamp(1.9rem, 4vw, 3rem);
+}
+
+.wrap > .stack:has(> .directory-search) > .shop p {
+    color: #d7ebe0;
+    margin: .65rem 0 0;
+}
+
+.wrap .panel.directory-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: end;
+    gap: .65rem;
+    padding: .85rem;
+    margin: 0;
+    border-color: var(--browse-line);
+    box-shadow: 0 4px 18px #102f2408;
+}
+
+.directory-search input {
+    min-height: 2.75rem;
+    background: #f6f9f7;
+}
+
+.directory-search button {
+    min-height: 2.75rem;
+}
+
+.directory-search button[type="button"] {
+    color: var(--browse-green);
+    background: #fff;
+}
+
+.wrap .shop-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+
+.shop-grid .shop-card {
+    gap: .45rem;
+    padding: clamp(1.1rem, 3vw, 1.65rem);
+    border-color: var(--browse-line);
+    border-top: 3px solid #66a785;
+    border-radius: 1.1rem;
+    box-shadow: 0 6px 24px #102f2409;
+}
+
+.shop-grid .shop-card h2 {
+    margin: 0;
+    font-size: clamp(1.2rem, 2.5vw, 1.55rem);
+    letter-spacing: -.025em;
+}
+
+.shop-grid .shop-card > h2 + p {
+    width: fit-content;
+    margin: 0 0 .65rem;
+    padding: .2rem .65rem;
+    border-radius: 2rem;
+    color: #20563d;
+    background: #e7f3ec;
+    font-size: .83rem;
+    font-weight: 650;
+}
+
+.shop-grid .shop-section-title {
+    margin: 0 0 .2rem;
+    font-size: .95rem;
+}
+
+.shop-grid .service-list {
+    overflow: hidden;
+    margin: 0;
+    border: 1px solid #e0ebe3;
+    border-radius: .7rem;
+    background: #f6f9f7;
+}
+
+.shop-grid .service-list li {
+    padding: .72rem .85rem;
+}
+
+.shop-grid .service-list li:last-child {
+    border-bottom: 0;
+}
+
+.shop-grid .service-list small {
+    color: var(--browse-muted);
+    white-space: nowrap;
+}
+
+.shop-grid .service-list strong {
+    color: var(--browse-green);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-grid .shop-hours {
+    margin-top: .35rem;
+    padding: 0;
+    border: 1px solid var(--browse-line);
+    border-radius: .7rem;
+}
+
+.shop-grid .shop-hours summary {
+    padding: .7rem .85rem;
+    color: var(--browse-green);
+    font-weight: 650;
+}
+
+.shop-grid .shop-hours > p,
+.shop-grid .shop-hours dl {
+    margin: 0;
+    padding: 0 .85rem .65rem;
+}
+
+.shop-grid .shop-hours dl div {
+    border-bottom: 1px solid #edf2ee;
+}
+
+.shop-grid .shop-hours dl div:last-child {
+    border-bottom: 0;
+}
+
+.shop-grid .shop-card-footer {
+    gap: .4rem;
+    padding-top: .85rem;
+}
+
+.shop-grid .shop-card-footer a {
+    justify-self: start;
+    padding: .6rem .85rem;
+    border-radius: .55rem;
+    color: #fff;
+    background: var(--browse-green);
+    text-decoration: none;
+    font-weight: 700;
+}
+
+.shop-grid .shop-card-footer a:hover {
+    background: #103a2a;
+}
+
+@media (min-width: 70rem) {
+    .shop-grid .shop-card:only-child:has(.service-list):has(.shop-hours) {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+        grid-template-areas:
+            "title title"
+            "team team"
+            "label hours"
+            "services hours"
+            "footer footer";
+        gap: .45rem 1.35rem;
+        align-items: start;
+    }
+
+    .shop-grid .shop-card:only-child h2 { grid-area: title; }
+    .shop-grid .shop-card:only-child > h2 + p { grid-area: team; }
+    .shop-grid .shop-card:only-child .shop-section-title { grid-area: label; }
+    .shop-grid .shop-card:only-child .service-list { grid-area: services; }
+    .shop-grid .shop-card:only-child .shop-hours { grid-area: hours; margin-top: 0; }
+    .shop-grid .shop-card:only-child .shop-card-footer { grid-area: footer; }
+}
+
+@media (max-width: 40rem) {
+    .wrap .panel.directory-search {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .directory-search label {
+        grid-column: 1 / -1;
+    }
+
+    .directory-search button {
+        width: 100%;
+    }
+}

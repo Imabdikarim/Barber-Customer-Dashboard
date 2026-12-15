@@ -1,14 +1,40 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { api, auth, errorMessage, money } from "./api";
 import AccountForm from "./AccountForm.vue";
 import DashboardOverview from "./DashboardOverview.vue";
 import MyAppointments from "./MyAppointments.vue";
 import "./browse.css";
+import CustomerTopbar from "./CustomerTopbar.vue";
+import SidebarIcon from './SidebarIcon.vue';
+const theme = ref("light");
+
+try {
+  if (localStorage.getItem("customer-theme") === "dark") theme.value = "dark";
+} catch {
+  // Keep the default when browser storage is unavailable.
+}
+
+watch(
+  theme,
+  (value) => {
+    document.documentElement.dataset.customerTheme = value;
+
+    try {
+      localStorage.setItem("customer-theme", value);
+    } catch {
+      // The current theme still works for this page.
+    }
+  },
+  { immediate: true },
+);
+
+function toggleTheme() {
+  theme.value = theme.value === "dark" ? "light" : "dark";
+}
 const token = ref(sessionStorage.getItem("customer-token") ?? "");
 const user = ref(null);
-const showAccount = ref(false);
-const view = ref("overview");
+const view = ref("login");
 const restoring = ref(Boolean(token.value));
 const directory = ref([]);
 const choosingShop = ref(false);
@@ -16,7 +42,6 @@ const search = ref("");
 const directoryPage = ref(1);
 const directoryNext = ref(false);
 const customerNotice = ref("");
-const afterSignIn = ref("shop");
 const base = "/booking/shops";
 const weekdays = [
   "monday",
@@ -69,9 +94,11 @@ watch([serviceId, barberId, chairId, date], () => {
   error.value = "";
 });
 
-function setPath(path) {
-  if (window.location.pathname !== path) {
-    window.history.pushState(null, "", path);
+function setPath(path, replace = false) {
+  if (window.location.pathname + window.location.search !== path) {
+    if (replace) window.history.replaceState(null, "", path);
+    else window.history.pushState(null, "", path);
+
     window.scrollTo(0, 0);
   }
 }
@@ -80,7 +107,6 @@ function overview() {
   request?.abort();
   busy.value = false;
   error.value = "";
-  showAccount.value = false;
   view.value = "overview";
   setPath("/");
 }
@@ -188,10 +214,9 @@ async function browse(next = 1, forBooking = false) {
   const controller = (request = new AbortController());
   view.value = "directory";
   choosingShop.value = forBooking;
-  showAccount.value = false;
   error.value = "";
   busy.value = true;
-  setPath("/browse");
+  setPath(forBooking ? "/book" : "/browse");
 
   try {
     const { data } = await api.get(base, {
@@ -200,6 +225,7 @@ async function browse(next = 1, forBooking = false) {
     });
 
     if (controller.signal.aborted) return;
+
     directory.value = data.data;
     directoryPage.value = next;
     directoryNext.value = Boolean(data.next_page_url);
@@ -220,14 +246,31 @@ function openShop(shopSlug) {
   loadShop();
 }
 
+function returnPath() {
+  const next = new URLSearchParams(window.location.search).get("next");
+  const allowedPaths = ["/", "/browse", "/book", "/shops", "/appointments"];
+
+  return allowedPaths.includes(next) || /^\/shops\/[a-z0-9-]+$/.test(next ?? "")
+    ? next
+    : "/";
+}
+
+function finishLogin(path) {
+  setPath(path, true);
+
+  if (catalog.value && path === "/shops/" + catalog.value.shop.slug) {
+    view.value = "shop";
+    return;
+  }
+
+  openCurrentPage();
+}
+
 function setSession(session) {
   token.value = session.token;
   user.value = session.user;
   sessionStorage.setItem("customer-token", token.value);
-  showAccount.value = false;
-
-  if (afterSignIn.value === "appointments") appointments();
-  else view.value = afterSignIn.value;
+  finishLogin(returnPath());
 }
 
 function clearSession() {
@@ -235,24 +278,40 @@ function clearSession() {
   user.value = null;
   sessionStorage.removeItem("customer-token");
 
-  if (view.value === "appointments") overview();
+  if (view.value === "appointments") signIn("appointments", true);
 }
 
-function signIn(next = "shop") {
-  afterSignIn.value = next;
-  showAccount.value = true;
-  nextTick(() => document.querySelector("#customer-account input")?.focus());
+function signIn(next = "overview", replace = false) {
+  const redirects = { overview: "/", appointments: "/appointments" };
+  const path = redirects[next] ?? window.location.pathname;
+
+  request?.abort();
+  busy.value = false;
+  error.value = "";
+  view.value = "login";
+  setPath("/login?next=" + encodeURIComponent(path), replace);
+}
+
+function continueAsGuest() {
+  sessionStorage.setItem("customer-guest", "1");
+  const next = returnPath();
+  finishLogin(next === "/" || next === "/appointments" ? "/browse" : next);
 }
 
 async function signOut() {
   try {
     await api.post("/customer/logout", {}, auth(token.value));
-    clearSession();
-    customerNotice.value = "";
   } catch (failure) {
-    if (failure.response?.status === 401) clearSession();
-    else error.value = errorMessage(failure);
+    if (failure.response?.status !== 401) {
+      error.value = errorMessage(failure);
+      return;
+    }
   }
+
+  clearSession();
+  customerNotice.value = "";
+  sessionStorage.removeItem("customer-guest");
+  signIn("overview", true);
 }
 
 function appointments() {
@@ -260,7 +319,6 @@ function appointments() {
   if (!user.value) return signIn("appointments");
 
   error.value = "";
-  showAccount.value = false;
   view.value = "appointments";
   setPath("/appointments");
 }
@@ -309,17 +367,21 @@ function openCurrentPage() {
   const path = window.location.pathname;
   const shopSlug = /^\/shops\/([a-z0-9-]+)\/?$/.exec(path)?.[1];
 
-  if (shopSlug) openShop(shopSlug);
-  else if (path === "/book") startBooking();
+  if (path === "/login") {
+    if (user.value) finishLogin(returnPath());
+    else view.value = "login";
+  } else if (shopSlug) {
+    if (catalog.value?.shop.slug === shopSlug) view.value = "shop";
+    else openShop(shopSlug);
+  } else if (path === "/book") startBooking();
   else if (path === "/browse") browse();
   else if (path === "/shops") switchShop();
   else if (path === "/appointments") {
     if (user.value) appointments();
-    else {
-      view.value = "overview";
-      signIn("appointments");
-    }
-  } else overview();
+    else signIn("appointments", true);
+  } else if (user.value || sessionStorage.getItem("customer-guest") === "1")
+    overview();
+  else signIn("overview", true);
 }
 
 onMounted(async () => {
@@ -345,63 +407,55 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="dashboard">
+  <AccountForm
+    v-if="view === 'login' && !restoring"
+    @session="setSession"
+    @guest="continueAsGuest"
+  />
+
+  <div v-else class="dashboard">
     <aside class="sidebar">
       <a href="/" class="brand" @click.prevent="overview">
         <span class="brand-mark" aria-hidden="true">✂</span>
         Barber Booking
       </a>
 
-      <nav class="dashboard-nav" aria-label="Customer navigation">
-        <a
-          href="/"
-          :aria-current="view === 'overview' ? 'page' : undefined"
-          @click.prevent="overview"
-        >
-          <span aria-hidden="true">⌂</span> Overview
-        </a>
-        <a
-          href="/browse"
-          :aria-current="
-            view === 'directory' || view === 'shop' ? 'page' : undefined
-          "
-          @click.prevent="browse()"
-        >
-          <span aria-hidden="true">⌕</span> Browse shops
-        </a>
-        <a
-          href="/appointments"
-          :aria-current="view === 'appointments' ? 'page' : undefined"
-          @click.prevent="appointments"
-        >
-          <span aria-hidden="true">▦</span> My appointments
-        </a>
-      </nav>
+   <nav class="dashboard-nav" aria-label="Customer navigation">
+    <a href="/" :aria-current="view === 'overview' ? 'page' : undefined" @click.prevent="overview">
+        <SidebarIcon name="overview" /> Overview
+    </a>
+
+    <a
+        href="/browse"
+        :aria-current="view === 'directory' || view === 'shop' ? 'page' : undefined"
+        @click.prevent="browse()"
+    >
+        <SidebarIcon name="shops" /> Browse shops
+    </a>
+
+    <a
+        href="/appointments"
+        :aria-current="view === 'appointments' ? 'page' : undefined"
+        @click.prevent="appointments"
+    >
+        <SidebarIcon name="appointments" /> My appointments
+    </a>
+</nav>
     </aside>
 
     <div class="dashboard-body">
-      <header class="dashboard-top">
-        <strong>{{ title }}</strong>
-        <div v-if="!restoring" class="account-nav">
-          <span v-if="user" class="account-name">{{ user.name }}</span>
-          <button v-if="user" type="button" :disabled="busy" @click="signOut">
-            Sign out
-          </button>
-          <button v-else type="button" :disabled="busy" @click="signIn(view)">
-            {{ showAccount ? "Account" : "Sign in" }}
-          </button>
-        </div>
-      </header>
+      <CustomerTopbar
+        :title="title"
+        :user="user"
+        :dark="theme === 'dark'"
+        :busy="busy"
+        :restoring="restoring"
+        @toggle-theme="toggleTheme"
+        @sign-in="signIn(view)"
+        @sign-out="signOut"
+      />
 
       <main class="wrap" :aria-busy="busy || restoring">
-        <AccountForm
-          v-if="showAccount"
-          id="customer-account"
-          class="mb"
-          @session="setSession"
-          @close="showAccount = false"
-        />
-
         <p v-if="restoring" class="panel" role="status">
           Loading your account…
         </p>
@@ -553,13 +607,15 @@ onUnmounted(() => {
         >
           <h1>Find your shop</h1>
           <p>Open your shop’s booking link or enter its slug here.</p>
-          <label
-            >Shop slug<input
+          <label>
+            Shop slug
+            <input
               v-model.trim="slug"
               placeholder="somali-barber"
               required
               :disabled="busy"
-          /></label>
+            />
+          </label>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <button class="primary" :disabled="busy">
             {{ busy ? "Opening…" : "Open shop" }}
@@ -584,13 +640,18 @@ onUnmounted(() => {
 
           <form class="panel" @submit.prevent="findTimes">
             <h2>Find a time</h2>
+            <p v-if="!catalog.booking_enabled" role="status">
+              You can check times. This shop still needs to set up payment
+              instructions before you can reserve.
+            </p>
             <p v-if="!canSearch">
               This shop needs at least one service, barber, and active chair
               before it can show booking times.
             </p>
+
             <fieldset v-else :disabled="busy">
-              <label
-                >Service
+              <label>
+                Service
                 <select v-model="serviceId" required>
                   <option
                     v-for="item in catalog.services"
@@ -602,8 +663,9 @@ onUnmounted(() => {
                   </option>
                 </select>
               </label>
-              <label
-                >Date
+
+              <label>
+                Date
                 <input
                   v-model="date"
                   type="date"
@@ -612,8 +674,9 @@ onUnmounted(() => {
                   required
                 />
               </label>
-              <label
-                >Barber
+
+              <label>
+                Barber
                 <select v-model="barberId">
                   <option value="">Any available barber</option>
                   <option
@@ -625,8 +688,9 @@ onUnmounted(() => {
                   </option>
                 </select>
               </label>
-              <label
-                >Chair
+
+              <label>
+                Chair
                 <select v-model="chairId">
                   <option value="">Any available chair</option>
                   <option
@@ -638,6 +702,7 @@ onUnmounted(() => {
                   </option>
                 </select>
               </label>
+
               <button class="primary">
                 {{ busy ? "Checking…" : "Show available times" }}
               </button>
@@ -651,11 +716,13 @@ onUnmounted(() => {
             <p v-if="!result.slots.length" role="status">
               No times match. Choose another date, barber, or chair.
             </p>
+
             <template v-else>
               <p role="status">
                 {{ result.slots.length }}
                 {{ result.slots.length === 1 ? "time" : "times" }} available
               </p>
+
               <div class="slots">
                 <button
                   v-for="slot in result.slots"
@@ -680,10 +747,8 @@ onUnmounted(() => {
                 </p>
                 <p>Barbers: {{ names("barbers", selected.barber_ids) }}</p>
                 <p>Chairs: {{ names("chairs", selected.chair_ids) }}</p>
-                <p v-if="!catalog.booking_enabled">
-                  This shop is setting up online payments.
-                </p>
-                <div v-else class="actions">
+
+                <div v-if="catalog.booking_enabled" class="actions">
                   <button
                     class="primary"
                     type="button"
